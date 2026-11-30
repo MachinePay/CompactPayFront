@@ -285,7 +285,7 @@ export default function Dashboard() {
     {
       label: "Ticket Medio",
       value: `R$ ${stats.ticket_medio.toFixed(2)}`,
-      caption: "Media por venda real no periodo",
+      caption: "Faturamento por premio entregue no periodo",
       icon: CreditCard,
     },
     {
