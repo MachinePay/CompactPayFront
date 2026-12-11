@@ -16,8 +16,10 @@ const SITUACOES = {
 export default function BluetoothStatus({ status, compact = false }) {
   const meta = SITUACOES[status?.situacao] || SITUACOES.aguardando;
   const { Icon } = meta;
-  const qualidade = status?.situacao === "ok" && Number.isFinite(Number(status?.qualidade)) ? Number(status.qualidade) : null;
-  const largura = qualidade === null ? "20%" : `${Math.max(qualidade, 12)}%`;
+  // Number(null) = 0: sem medicao (app sem leitura do sinal) nao vira "0%".
+  const temNumero = (valor) => valor !== null && valor !== undefined && Number.isFinite(Number(valor));
+  const qualidade = status?.situacao === "ok" && temNumero(status?.qualidade) ? Number(status.qualidade) : null;
+  const largura = qualidade !== null ? `${Math.max(qualidade, 12)}%` : status?.situacao === "ok" ? "100%" : "20%";
   const desde = status?.desde ? brasiliaDate(status.desde).format("DD/MM HH:mm") : null;
 
   return (
@@ -31,7 +33,7 @@ export default function BluetoothStatus({ status, compact = false }) {
         <div className={`h-full rounded-full transition-all ${meta.bar}`} style={{ width: largura }} />
       </div>
       <div className="mt-1 text-[11px] font-semibold text-[var(--color-text-soft)]">
-        {status?.situacao === "ok" && Number.isFinite(Number(status?.rssi))
+        {status?.situacao === "ok" && temNumero(status?.rssi)
           ? `Bluetooth via maquininha · ${status.rssi} dBm`
           : status?.situacao === "placa_desconectada" && desde
             ? `Desligada ou fora de alcance desde ${desde}`
