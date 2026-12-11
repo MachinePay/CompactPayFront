@@ -37,6 +37,8 @@ import VideoTela from "../components/VideoTela";
 import TelaSumupConfig from "../components/TelaSumupConfig";
 import TotemVendingConfig from "../components/TotemVendingConfig";
 import ConfrapagChaves from "../components/ConfrapagChaves";
+import BluetoothStatus from "../components/BluetoothStatus";
+import useBluetoothStatus from "../hooks/useBluetoothStatus";
 import EditarPontoCliente from "../components/EditarPontoCliente";
 import HorarioFechadoModal from "../components/HorarioFechadoModal";
 import FechamentoLoteModal from "../components/FechamentoLoteModal";
@@ -467,6 +469,11 @@ export default function Maquinas() {
   const podeAtualizarLista = Boolean(user) && !(user?.role === "admin" && !selectedClienteId);
   usePolling(() => loadMaquinas({ silent: true }), 20000, podeAtualizarLista && !hasUpdateInProgress);
   usePolling(loadMaquinas, 5000, hasUpdateInProgress);
+  // Placas sem Wi-Fi (Bluetooth via maquininha PAX): mostra o Bluetooth no lugar do Wi-Fi.
+  const bluetoothPorMaquina = useBluetoothStatus(
+    user?.role === "admin" ? selectedClienteId : null,
+    podeAtualizarLista,
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(loadUsuarios, 0);
@@ -1829,6 +1836,7 @@ export default function Maquinas() {
                   <MachineMobileCard
                     key={m.id_hardware}
                     machine={m}
+                    bluetooth={bluetoothPorMaquina[m.id_hardware]}
                     user={user}
                     sendingCreditId={sendingCreditId}
                     sendingUpdateId={sendingUpdateId}
@@ -1951,12 +1959,16 @@ export default function Maquinas() {
                           </button>
                         </td>
                         <td className="px-3 py-3 align-top">
+                          {bluetoothPorMaquina[m.id_hardware] ? (
+                            <BluetoothStatus status={bluetoothPorMaquina[m.id_hardware]} compact />
+                          ) : (
                           <WifiSignal
                             online={m.status_online}
                             quality={m.wifi_quality}
                             rssi={m.wifi_rssi}
                             compact
                           />
+                          )}
                           {m.ip_local ? (
                             <div
                               className="mt-1 text-[11px] text-[var(--color-text-soft)]"
@@ -2851,6 +2863,7 @@ function SummaryCard({ icon, label, value, helper, featured = false }) {
 
 function MachineMobileCard({
   machine,
+  bluetooth,
   user,
   sendingCreditId,
   sendingUpdateId,
@@ -2903,14 +2916,18 @@ function MachineMobileCard({
           value={String(machine.quantidade_saidas ?? 0)}
         />
         <InfoPill
-          label="Wi-Fi"
+          label={bluetooth ? "Bluetooth" : "Wi-Fi"}
           value={
+            bluetooth ? (
+              <BluetoothStatus status={bluetooth} compact />
+            ) : (
             <WifiSignal
               online={machine.status_online}
               quality={machine.wifi_quality}
               rssi={machine.wifi_rssi}
               compact
             />
+            )
           }
         />
         {machine.ip_local ? (

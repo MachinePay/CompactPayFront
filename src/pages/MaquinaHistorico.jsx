@@ -347,8 +347,13 @@ export default function MaquinaHistorico({ detailed = false, selectable = false 
     if (!venda || refundState.confirmationText.trim().toLowerCase() !== "estornar") return;
     setRefundingId(String(venda.id));
     try {
-      await api.post(`/maquinas/${machineId}/pagamentos/${venda.id}/extorno`);
-      setToast({ message: `Extorno solicitado no ${formatProvider(venda.provider)} com sucesso.`, type: "success" });
+      const { data: resultadoExtorno } = await api.post(`/maquinas/${machineId}/pagamentos/${venda.id}/extorno`);
+      setToast({
+        message: resultadoExtorno?.manual
+          ? `Venda marcada como devolvida. ${resultadoExtorno.mensagem}`
+          : `Extorno solicitado no ${formatProvider(venda.provider)} com sucesso.`,
+        type: "success",
+      });
       setRefundState({ open: false, venda: null, confirmationText: "" });
       await loadHistorico();
     } catch (error) {
@@ -671,7 +676,11 @@ export default function MaquinaHistorico({ detailed = false, selectable = false 
       <ConfirmModal
         open={refundState.open}
         title="Devolver pagamento"
-        description={`O sistema vai solicitar o extorno automatico no ${formatProvider(refundState.venda?.provider)} para o pagamento ${refundState.venda?.provider_payment_id || refundState.venda?.id || ""}. Digite estornar para confirmar.`}
+        description={
+          refundState.venda?.provider === "confrapag"
+            ? `A ConfraPag nao tem estorno automatico. O sistema vai marcar a venda como devolvida (sai do faturamento) e voce faz a devolucao no portal Pulse da ConfraPag com o TID ${refundState.venda?.provider_payment_id || ""}. Digite estornar para confirmar.`
+            : `O sistema vai solicitar o extorno automatico no ${formatProvider(refundState.venda?.provider)} para o pagamento ${refundState.venda?.provider_payment_id || refundState.venda?.id || ""}. Digite estornar para confirmar.`
+        }
         confirmLabel="Confirmar extorno"
         loading={Boolean(refundingId)}
         requireText="estornar"
@@ -2003,6 +2012,7 @@ function formatProvider(provider) {
     s6pay: "S6Pay",
     sumup: "SumUp",
     stone: "Stone",
+    confrapag: "ConfraPag",
   };
   return labels[provider] || provider || "Nao informado";
 }
@@ -2096,10 +2106,25 @@ const PAYMENT_TYPE_LETTERS = {
   atm: "B",
 };
 
+// Bandeiras como outros bancos mandam (ex.: ConfraPag: "MASTERCARD", "MAESTRO",
+// "VISA ELECTRON"), comparadas sem espacos/acentos e em minusculas.
+const PAYMENT_METHOD_ALIASES = {
+  maestro: "master",
+  mastercarddebito: "debmaster",
+  visaelectron: "debvisa",
+  electron: "debvisa",
+};
+
 function getPaymentMethodLogo(cardBrand, paymentType) {
+  const tipo = String(paymentType || "").toLowerCase();
   const key = String(cardBrand || "").toLowerCase();
   if (PAYMENT_METHOD_LOGOS[key]) return PAYMENT_METHOD_LOGOS[key];
-  if (String(paymentType || "").toLowerCase() === "bank_transfer") return PAYMENT_METHOD_LOGOS.pix;
+  const compacto = normalizeAccents(String(cardBrand || "")).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const alias = PAYMENT_METHOD_ALIASES[compacto] || compacto;
+  // So existe a arte da Elo debito: usa so' quando a venda foi no debito.
+  if (alias === "elo" && tipo === "debit_card") return PAYMENT_METHOD_LOGOS.debelo;
+  if (alias !== "elo" && PAYMENT_METHOD_LOGOS[alias]) return PAYMENT_METHOD_LOGOS[alias];
+  if (tipo === "bank_transfer" || tipo === "pix") return PAYMENT_METHOD_LOGOS.pix;
   return null;
 }
 
@@ -2108,7 +2133,10 @@ function PaymentMethodBadge({ item }) {
   const isAccountMoney = String(item.card_brand || "").toLowerCase() === "account_money";
   const bank = isManual ? MANUAL_PAYMENT_ICON : getBankLogo(item.bank_name);
   const method = isManual ? MANUAL_PAYMENT_METHOD_ICON : getPaymentMethodLogo(item.card_brand, item.payment_type);
-  const isPix = String(item.payment_type).toLowerCase() === "bank_transfer" || String(item.card_brand).toLowerCase() === "pix";
+  const isPix =
+    String(item.payment_type).toLowerCase() === "bank_transfer" ||
+    String(item.payment_type).toLowerCase() === "pix" ||
+    String(item.card_brand).toLowerCase() === "pix";
   const letter = isManual ? "T" : isAccountMoney ? "S" : isPix ? "P" : PAYMENT_TYPE_LETTERS[item.payment_type] || "$";
   return (
     <div className="rounded-[16px] bg-[var(--color-primary-soft)] px-3 py-2.5">
@@ -2135,7 +2163,10 @@ function PaymentMethodBadge({ item }) {
           {method ? (
             <img src={method.src} alt={method.label} title={method.label} className="h-5 w-auto max-w-[70px] shrink-0 object-contain" />
           ) : (
-            <span className="text-xs font-bold text-[var(--color-text-soft)]">Outra</span>
+            <span className="text-xs font-bold text-[var(--color-text-soft)]">
+              {/* Sem arte para a bandeira: mostra o nome dela (ex.: HIPERCARD) */}
+              {item.card_brand && !isManual ? String(item.card_brand).toUpperCase() : "Outra"}
+            </span>
           )}
         </div>
       </div>
